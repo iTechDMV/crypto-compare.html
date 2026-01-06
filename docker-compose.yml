@@ -1,0 +1,86 @@
+version: '3.8'
+
+services:
+  # MongoDB for document storage
+  mongodb:
+    image: mongo:7.0
+    container_name: threatsignal-mongodb
+    restart: unless-stopped
+    ports:
+      - "27017:27017"
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: admin
+      MONGO_INITDB_ROOT_PASSWORD: password
+      MONGO_INITDB_DATABASE: threatsignal_msp
+    volumes:
+      - mongodb_data:/data/db
+    networks:
+      - threatsignal-network
+
+  # PostgreSQL for relational data
+  postgres:
+    image: postgres:16
+    container_name: threatsignal-postgres
+    restart: unless-stopped
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: password
+      POSTGRES_DB: threatsignal_msp
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - threatsignal-network
+
+  # Redis for caching and queues
+  redis:
+    image: redis:7-alpine
+    container_name: threatsignal-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    networks:
+      - threatsignal-network
+
+  # Backend API
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: threatsignal-backend
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      NODE_ENV: development
+      PORT: 3000
+      MONGODB_URI: mongodb://admin:password@mongodb:27017/threatsignal_msp?authSource=admin
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: threatsignal_msp
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: password
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      JWT_SECRET: dev-secret-key
+    depends_on:
+      - mongodb
+      - postgres
+      - redis
+    volumes:
+      - ./backend:/app/backend
+      - /app/node_modules
+    networks:
+      - threatsignal-network
+
+volumes:
+  mongodb_data:
+  postgres_data:
+  redis_data:
+
+networks:
+  threatsignal-network:
+    driver: bridge
